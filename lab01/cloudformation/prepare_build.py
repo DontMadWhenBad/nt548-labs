@@ -17,7 +17,7 @@ def required(name: str) -> str:
 ssh_cidr = required("SSH_CIDR")
 ami_id = required("AMI_ID")
 key_name = required("KEY_NAME")
-required("TEMPLATE_BUCKET")
+template_bucket = required("TEMPLATE_BUCKET")
 
 try:
     network = ipaddress.IPv4Network(ssh_cidr, strict=True)
@@ -41,7 +41,15 @@ Path("template-configuration.json").write_text(
 )
 
 taskcat_config = {
-    "project": {"name": "nt548-cfn-lab02", "regions": ["us-east-1"]},
+    "project": {
+        "name": "nt548-cfn-lab02",
+        "regions": ["us-east-1"],
+        # Reuse the pipeline bucket instead of letting TaskCat create its own.
+        # taskcat test run always uploads with the "private" ACL (its CLI
+        # defaults override s3_object_acl), so the bucket keeps ACLs enabled.
+        "s3_bucket": template_bucket,
+        "package_lambda": False,
+    },
     "tests": {
         "infrastructure": {
             "template": "packaged.yaml",

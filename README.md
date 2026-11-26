@@ -19,3 +19,13 @@ Chi tiết 12 cảnh báo và danh sách ảnh minh chứng cần chụp trên A
 3. Mở **Actions → Terraform Lab 01 → Run workflow**, bật `deploy` để chạy `plan` rồi `apply`. Workflow dừng nếu plan có thao tác xóa tài nguyên. Sau khi chạy, kiểm tra Terraform outputs và tài nguyên trên AWS Console.
 
 Credential của Learner Lab hết hạn theo phiên. Cập nhật cả ba secrets khi khởi động phiên mới trước khi chạy deploy.
+
+## CloudFormation + CodeBuild + CodePipeline (bài thực hành 02, câu 2)
+
+Template [pipeline.yaml](lab01/cloudformation/cicd/pipeline.yaml) tạo repo CodeCommit, CodeBuild project và CodePipeline 3 stage:
+
+1. **Source:** lấy mã từ CodeCommit, nhánh `main`. Mỗi lần push sẽ tự kích hoạt pipeline qua EventBridge.
+2. **Build:** CodeBuild chạy [buildspec.yml](lab01/cloudformation/buildspec.yml), gồm `cfn-lint`, `aws cloudformation package` và `taskcat test run`. TaskCat tạo stack thử thật, kiểm tra stack đạt `CREATE_COMPLETE`, rồi xóa stack đó.
+3. **Deploy:** CloudFormation tạo hoặc cập nhật stack `nt548-cfn-lab02`, gồm VPC, NAT Gateway, Route Tables, Security Groups và EC2.
+
+Hướng dẫn triển khai bằng CloudShell, kiểm tra kết quả, danh sách ảnh minh chứng và cách thu hồi tài nguyên: [LAB02-CAU2-CODEPIPELINE.md](LAB02-CAU2-CODEPIPELINE.md).
