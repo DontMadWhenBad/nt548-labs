@@ -29,3 +29,7 @@ Template [pipeline.yaml](lab01/cloudformation/cicd/pipeline.yaml) tạo repo Cod
 3. **Deploy:** CloudFormation tạo hoặc cập nhật stack `nt548-cfn-lab02`, gồm VPC, NAT Gateway, Route Tables, Security Groups và EC2.
 
 Hướng dẫn triển khai bằng CloudShell, kiểm tra kết quả, danh sách ảnh minh chứng và cách thu hồi tài nguyên: [LAB02-CAU2-CODEPIPELINE.md](LAB02-CAU2-CODEPIPELINE.md).
+
+## Jenkins + Docker + Kubernetes (bài thực hành 02, câu 3)
+
+Jenkins kiểm thử hai microservice, kiểm tra SonarQube Quality Gate, build Docker image, triển khai lên Minikube và gọi API để xác minh. Xem [hướng dẫn cài đặt, chạy và lấy minh chứng trên Ubuntu WSL2](lab02/microservices/README.md).
