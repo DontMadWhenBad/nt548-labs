@@ -1,0 +1,32 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Deploy the CloudFormation package verified by Azure Pipelines.
+Parameters:
+  TemplateBucket:
+    Type: String
+  CommitId:
+    Type: String
+    AllowedPattern: '[0-9a-f]{40}'
+  SshCidr:
+    Type: String
+  AmiId:
+    Type: 'AWS::EC2::Image::Id'
+  KeyName:
+    Type: 'AWS::EC2::KeyPair::KeyName'
+Resources:
+  Infrastructure:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://s3.${AWS::Region}.${AWS::URLSuffix}/${TemplateBucket}/lab02/builds/${CommitId}/packaged.yaml'
+      Parameters:
+        SshCidr: !Ref SshCidr
+        AmiId: !Ref AmiId
+        KeyName: !Ref KeyName
+Outputs:
+  VpcId:
+    Value: !GetAtt Infrastructure.Outputs.VpcId
+  NatId:
+    Value: !GetAtt Infrastructure.Outputs.NatId
+  PublicIp:
+    Value: !GetAtt Infrastructure.Outputs.PublicIp
+  PrivateIp:
+    Value: !GetAtt Infrastructure.Outputs.PrivateIp

@@ -1,0 +1,78 @@
+trigger:
+  batch: true
+  branches:
+    include:
+      - lab02-codepipeline
+
+pr: none
+
+pool:
+  vmImage: ubuntu-24.04
+
+jobs:
+  - job: ValidateAndPublish
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/lab02-codepipeline'))
+    timeoutInMinutes: 60
+    steps:
+      - checkout: self
+        fetchDepth: 0
+
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: '3.12'
+
+      - bash: |
+          set -euo pipefail
+          python -m pip install 'setuptools<81' cfn-lint==1.60.0 taskcat==0.9.58 git-remote-codecommit
+        displayName: Install CI tools
+
+      - bash: |
+          set -euo pipefail
+          cd lab01/cloudformation
+          cfn-lint root.yaml modules/network.yaml modules/security.yaml modules/compute.yaml -i W3002
+          cfn-lint cicd/deploy.yaml
+        displayName: Lint CloudFormation templates
+
+      - bash: |
+          set -euo pipefail
+          cd lab01/cloudformation
+          aws sts get-caller-identity --query Account --output text
+          python prepare_build.py
+
+          prefix="lab02/builds/${BUILD_SOURCEVERSION}"
+          aws cloudformation package \
+            --template-file root.yaml \
+            --s3-bucket "$TEMPLATE_BUCKET" \
+            --s3-prefix "$prefix/nested" \
+            --output-template-file packaged.yaml
+          cfn-lint packaged.yaml
+          trap 'if [[ -s taskcat_outputs/index.html ]]; then
+            echo "##vso[task.setvariable variable=TaskcatReportAvailable]true"
+          fi' EXIT
+          taskcat test run --minimal-output
+
+          aws s3 cp packaged.yaml "s3://$TEMPLATE_BUCKET/$prefix/packaged.yaml"
+        displayName: Package and test the CloudFormation stack
+        env:
+          AWS_DEFAULT_REGION: us-east-1
+          AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+          AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+          AWS_SESSION_TOKEN: $(AWS_SESSION_TOKEN)
+          TEMPLATE_BUCKET: $(TEMPLATE_BUCKET)
+          SSH_CIDR: $(SSH_CIDR)
+          AMI_ID: $(AMI_ID)
+          KEY_NAME: $(KEY_NAME)
+
+      - publish: lab01/cloudformation/taskcat_outputs
+        artifact: taskcat-report
+        condition: and(succeededOrFailed(), eq(variables['TaskcatReportAvailable'], 'true'))
+
+      - bash: |
+          set -euo pipefail
+          git push codecommit::us-east-1://nt548-cfn-lab02 HEAD:refs/heads/azure-tested
+        displayName: Push the tested commit to CodeCommit
+        env:
+          AWS_DEFAULT_REGION: us-east-1
+          AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+          AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+          AWS_SESSION_TOKEN: $(AWS_SESSION_TOKEN)
