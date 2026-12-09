@@ -20,12 +20,20 @@ Chi tiết 12 cảnh báo và danh sách ảnh minh chứng cần chụp trên A
 
 Credential của Learner Lab hết hạn theo phiên. Cập nhật cả ba secrets khi khởi động phiên mới trước khi chạy deploy.
 
-## CloudFormation + CodeBuild + CodePipeline (bài thực hành 02, câu 2)
+## Azure Pipelines và CloudFormation (bài thực hành 02, câu 2)
 
-Template [pipeline.yaml](lab01/cloudformation/cicd/pipeline.yaml) tạo repo CodeCommit, CodeBuild project và CodePipeline 3 stage:
+[Azure Pipelines](azure-pipelines.yml) lấy mã từ GitHub trên nhánh `lab02-codepipeline`, chạy `cfn-lint`, đóng gói template và chạy Taskcat trên AWS. Khi kiểm thử đạt, Azure gọi `aws cloudformation deploy` để triển khai chính gói vừa kiểm thử. Taskcat tạo và thu hồi một stack thử riêng.
 
-1. **Source:** lấy mã từ CodeCommit, nhánh `main`. Mỗi lần push sẽ tự kích hoạt pipeline qua EventBridge.
-2. **Build:** CodeBuild chạy [buildspec.yml](lab01/cloudformation/buildspec.yml), gồm `cfn-lint`, `aws cloudformation package` và `taskcat test run`. TaskCat tạo stack thử thật, kiểm tra stack đạt `CREATE_COMPLETE`, rồi xóa stack đó.
-3. **Deploy:** CloudFormation tạo hoặc cập nhật stack `nt548-cfn-lab02`, gồm VPC, NAT Gateway, Route Tables, Security Groups và EC2.
+### Thiết lập và chạy
 
-Hướng dẫn triển khai bằng CloudShell, kiểm tra kết quả, danh sách ảnh minh chứng và cách thu hồi tài nguyên: [LAB02-CAU2-CODEPIPELINE.md](LAB02-CAU2-CODEPIPELINE.md).
+1. Mở phiên AWS Academy Learner Lab. Dùng AMI Amazon Linux 2023 x86_64 và key pair ở `us-east-1`. Lấy IPv4 công khai của máy dùng để SSH và thêm `/32`.
+2. Trong Azure DevOps, chọn **Pipelines → New pipeline → GitHub** và chọn repo `DontMadWhenBad/nt548-labs`. Chọn **Existing Azure Pipelines YAML file**, nhánh `lab02-codepipeline` và đường dẫn `/azure-pipelines.yml`.
+3. Trong **Variables**, thêm `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` và `AWS_SESSION_TOKEN` từ **AWS Details → AWS CLI** của cùng phiên lab. Đánh dấu cả ba là secret. Cập nhật cả ba khi credential hết hạn. Thêm `SSH_CIDR`, `AMI_ID` và `KEY_NAME` (ví dụ `vockey` nếu có trong EC2).
+4. Chạy pipeline trên nhánh `lab02-codepipeline`. Pipeline tự tạo hoặc cập nhật stack `nt548-azure-artifacts` để chuẩn bị bucket S3. Khi Taskcat đạt, pipeline tạo hoặc cập nhật stack hạ tầng `nt548-cfn-lab02-azure-direct`.
+
+### Kiểm tra kết quả và minh chứng
+
+1. Trong Azure Pipelines, chụp log **Lint CloudFormation templates**, kết quả Taskcat và bước **Deploy the tested stack with CloudFormation**. Tải artifact `taskcat-report` để lấy báo cáo HTML.
+2. Trong CloudFormation ở `us-east-1`, mở stack `nt548-cfn-lab02-azure-direct`. Xác nhận trạng thái `CREATE_COMPLETE` hoặc `UPDATE_COMPLETE` và chụp tab **Resources** hoặc **Outputs**.
+3. Trong VPC và EC2 Console, kiểm tra VPC, NAT Gateway, Route Tables, Security Groups và hai EC2. Route mặc định của subnet private phải trỏ đến NAT Gateway.
+4. Khi AWS báo lỗi, mở tab **Events** của stack lỗi và ghi lại **Status reason** của resource thất bại. Giữ ảnh lỗi quyền CodeBuild hoặc CodePipeline nếu dùng để trình bày lý do đổi quy trình. Che thông tin xác thực AWS trong ảnh.

@@ -1,4 +1,4 @@
-"""Prepare TaskCat and CodePipeline inputs from CodeBuild environment variables."""
+"""Prepare Taskcat and CloudFormation inputs from the CI environment."""
 
 import ipaddress
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 def required(name: str) -> str:
     value = os.environ.get(name, "").strip()
     if not value:
-        raise SystemExit(f"Missing CodeBuild environment variable: {name}")
+        raise SystemExit(f"Missing environment variable: {name}")
     return value
 
 

@@ -10,12 +10,11 @@ pool:
   vmImage: ubuntu-24.04
 
 jobs:
-  - job: ValidateAndPublish
+  - job: ValidateAndDeploy
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/lab02-codepipeline'))
     timeoutInMinutes: 60
     steps:
       - checkout: self
-        fetchDepth: 0
 
       - task: UsePythonVersion@0
         inputs:
@@ -23,20 +22,34 @@ jobs:
 
       - bash: |
           set -euo pipefail
-          python -m pip install 'setuptools<81' cfn-lint==1.60.0 taskcat==0.9.58 git-remote-codecommit
+          python -m pip install 'setuptools<81' cfn-lint==1.60.0 taskcat==0.9.58
         displayName: Install CI tools
 
       - bash: |
           set -euo pipefail
           cd lab01/cloudformation
           cfn-lint root.yaml modules/network.yaml modules/security.yaml modules/compute.yaml -i W3002
-          cfn-lint cicd/deploy.yaml
+          cfn-lint cicd/azure-artifacts.yaml
         displayName: Lint CloudFormation templates
 
       - bash: |
           set -euo pipefail
           cd lab01/cloudformation
           aws sts get-caller-identity --query Account --output text
+
+          aws cloudformation deploy \
+            --template-file cicd/azure-artifacts.yaml \
+            --stack-name "$ARTIFACT_STACK_NAME" \
+            --no-fail-on-empty-changeset
+          TEMPLATE_BUCKET="$(aws cloudformation describe-stacks \
+            --stack-name "$ARTIFACT_STACK_NAME" \
+            --query "Stacks[0].Outputs[?OutputKey=='ArtifactBucketName'].OutputValue | [0]" \
+            --output text)"
+          if [[ -z "$TEMPLATE_BUCKET" || "$TEMPLATE_BUCKET" == "None" ]]; then
+            echo "Missing ArtifactBucketName output from $ARTIFACT_STACK_NAME." >&2
+            exit 1
+          fi
+          export TEMPLATE_BUCKET
           python prepare_build.py
 
           prefix="lab02/builds/${BUILD_SOURCEVERSION}"
@@ -52,13 +65,13 @@ jobs:
           taskcat test run --minimal-output
 
           aws s3 cp packaged.yaml "s3://$TEMPLATE_BUCKET/$prefix/packaged.yaml"
-        displayName: Package and test the CloudFormation stack
+        displayName: Prepare S3, package templates and run Taskcat
         env:
           AWS_DEFAULT_REGION: us-east-1
+          ARTIFACT_STACK_NAME: nt548-azure-artifacts
           AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
           AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
           AWS_SESSION_TOKEN: $(AWS_SESSION_TOKEN)
-          TEMPLATE_BUCKET: $(TEMPLATE_BUCKET)
           SSH_CIDR: $(SSH_CIDR)
           AMI_ID: $(AMI_ID)
           KEY_NAME: $(KEY_NAME)
@@ -69,10 +82,23 @@ jobs:
 
       - bash: |
           set -euo pipefail
-          git push codecommit::us-east-1://nt548-cfn-lab02 HEAD:refs/heads/azure-tested
-        displayName: Push the tested commit to CodeCommit
+          cd lab01/cloudformation
+          aws cloudformation deploy \
+            --template-file packaged.yaml \
+            --stack-name "$DEPLOY_STACK_NAME" \
+            --parameter-overrides "SshCidr=$SSH_CIDR" "AmiId=$AMI_ID" "KeyName=$KEY_NAME" \
+            --no-fail-on-empty-changeset
+          aws cloudformation describe-stacks \
+            --stack-name "$DEPLOY_STACK_NAME" \
+            --query 'Stacks[0].[StackName, StackStatus]' \
+            --output table
+        displayName: Deploy the tested stack with CloudFormation
         env:
           AWS_DEFAULT_REGION: us-east-1
+          DEPLOY_STACK_NAME: nt548-cfn-lab02-azure-direct
           AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
           AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
           AWS_SESSION_TOKEN: $(AWS_SESSION_TOKEN)
+          SSH_CIDR: $(SSH_CIDR)
+          AMI_ID: $(AMI_ID)
+          KEY_NAME: $(KEY_NAME)
